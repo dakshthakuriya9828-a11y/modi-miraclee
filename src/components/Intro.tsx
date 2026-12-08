@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import { gsap, prefersReducedMotion } from '@/lib/gsap';
 import { site } from '@/config/site';
@@ -19,40 +19,28 @@ export default function Intro({
   open: boolean;
   onDone: () => void;
 }) {
-  const rootRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDialogElement>(null);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
-  const previousOverflowRef = useRef('');
-
-  const finish = useCallback(() => {
-    // Session storage is optional: a blocked/denied store must not stop the
-    // intro from dismissing or the site from rendering.
-    try {
-      sessionStorage.setItem('mmr-intro-seen', '1');
-    } catch {
-      // Ignored on purpose.
-    }
-    onDone();
-  }, [onDone]);
+  const skipTweenRef = useRef<gsap.core.Tween | null>(null);
 
   useEffect(() => {
     if (!open) return;
     if (prefersReducedMotion()) {
-      finish();
+      onDone();
       return;
     }
 
     const root = rootRef.current;
     if (!root) return;
 
-    previousOverflowRef.current = document.body.style.overflow;
+    const opener = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    root.showModal();
     document.body.style.overflow = 'hidden';
 
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
-        onComplete: () => {
-          document.body.style.overflow = previousOverflowRef.current;
-          finish();
-        },
+        onComplete: onDone,
       });
       tlRef.current = tl;
 
@@ -136,26 +124,27 @@ export default function Intro({
     }, root);
 
     return () => {
-      document.body.style.overflow = previousOverflowRef.current;
+      skipTweenRef.current?.kill();
+      skipTweenRef.current = null;
+      tlRef.current = null;
       ctx.revert();
+      root.close();
+      document.body.style.overflow = previousOverflow;
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     };
-  }, [open, finish]);
+  }, [open, onDone]);
 
   const skip = () => {
-    tlRef.current?.kill();
     const root = rootRef.current;
-    if (!root) {
-      finish();
-      return;
-    }
-    gsap.to(root, {
+    if (!root?.open || skipTweenRef.current) return;
+    tlRef.current?.pause();
+    skipTweenRef.current = gsap.to(root, {
       opacity: 0,
       duration: 0.35,
       ease: 'power2.out',
-      onComplete: () => {
-        document.body.style.overflow = previousOverflowRef.current;
-        finish();
-      },
+      onComplete: onDone,
     });
   };
 
@@ -164,12 +153,14 @@ export default function Intro({
   const title = site.name.toUpperCase();
 
   return (
-    <div
+    <dialog
       ref={rootRef}
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-charcoal-950 px-4"
-      role="dialog"
-      aria-modal="true"
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none flex-col items-center justify-center overflow-hidden bg-charcoal-950 px-4 text-inherit open:flex"
       aria-label="Modi Miracle Resort Royal Invitation Opening"
+      onCancel={(event) => {
+        event.preventDefault();
+        skip();
+      }}
     >
       {/* Candlelight radial glow */}
       <div
@@ -297,6 +288,6 @@ export default function Intro({
           Skip Intro <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -146,18 +146,23 @@ export default function EnquiryForm({
         .join(' | '),
     };
 
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10_000);
     try {
-      const { error: insertError } = await client.from('enquiries').insert(payload);
+      const { error: insertError } = await client.from('enquiries').insert(payload).abortSignal(controller.signal);
       return insertError ? 'failed' : 'saved';
     } catch {
       return 'failed';
+    } finally {
+      window.clearTimeout(timeout);
     }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (submitting || !validate()) return;
     setSubmitting(true);
+    setSubmitted(true);
 
     // Open WhatsApp synchronously, while still inside the user gesture, so the
     // browser does not treat it as a blocked popup. The return value is the only
@@ -178,7 +183,6 @@ export default function EnquiryForm({
     const savedState = await saveEnquiry();
     setDbSaved(savedState);
     setSubmitting(false);
-    setSubmitted(true);
   };
 
   const copySummary = async () => {
@@ -201,17 +205,17 @@ export default function EnquiryForm({
             <h3 className="mt-1 font-display text-3xl font-light text-charcoal-900">
               Thank you, {form.fullName.split(' ')[0]}
             </h3>
-            <p className="mt-3 font-body text-sm font-light leading-relaxed text-charcoal-700">
-              {dbSaved === 'saved'
-                ? 'Your enquiry has been saved to our reservation records.'
-                : dbSaved === 'failed'
-                  ? 'We could not save your enquiry to our records, so please send the prepared details below.'
-                  : 'The online enquiry database is not configured for this deployment, so please send the prepared details below.'}
+            <p role="status" className="mt-3 font-body text-sm font-light leading-relaxed text-charcoal-700">
+              {submitting
+                ? 'Saving your enquiry. You can also send the prepared details below.'
+                : dbSaved === 'saved'
+                  ? 'Your enquiry has been saved to our reservation records.'
+                  : 'We couldn’t confirm a save to our records. Please send the prepared details below.'}
             </p>
             <p className="mt-2 font-body text-sm font-light leading-relaxed text-charcoal-700">
               {whatsappOpened
                 ? 'A WhatsApp window was opened with your enquiry pre-filled — press Send there to reach our team directly, or use Email instead.'
-                : 'Your browser blocked the automatic WhatsApp window. Use “Open WhatsApp Message” below, or send the enquiry by email.'}
+                : 'Use “Open WhatsApp Message” below or send the enquiry by email.'}
             </p>
           </div>
         </div>
@@ -258,8 +262,9 @@ export default function EnquiryForm({
           </a>
           <button
             type="button"
+            disabled={submitting}
             onClick={() => setSubmitted(false)}
-            className="font-body text-[11px] uppercase tracking-widest2 text-champagne-700 underline-offset-4 hover:underline"
+            className="font-body text-[11px] uppercase tracking-widest2 text-champagne-700 underline-offset-4 hover:underline disabled:opacity-60"
           >
             Edit Enquiry Details
           </button>

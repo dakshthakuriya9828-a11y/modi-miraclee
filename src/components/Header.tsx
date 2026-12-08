@@ -65,18 +65,21 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [disclosedMenu, setDisclosedMenu] = useState<string | null>(null);
+  const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const brandRef = useRef<HTMLAnchorElement>(null);
   const disclosureRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const location = useLocation();
+  const openMenu = disclosedMenu ?? hoveredMenu;
 
   // Any navigation closes both navigations. A link to the current route does not
   // change pathname, so links also close the drawer explicitly on click.
   useEffect(() => {
     setOpen(false);
     setExpanded(null);
-    setOpenMenu(null);
+    setDisclosedMenu(null);
+    setHoveredMenu(null);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -99,6 +102,9 @@ export default function Header() {
       if (event.matches) {
         setOpen(false);
         setExpanded(null);
+      } else {
+        setDisclosedMenu(null);
+        setHoveredMenu(null);
       }
     };
     if (mq.matches) setOpen(false);
@@ -145,6 +151,11 @@ export default function Header() {
   const closeDrawer = () => {
     setOpen(false);
     setExpanded(null);
+  };
+
+  const closeDesktopMenu = () => {
+    setDisclosedMenu(null);
+    setHoveredMenu(null);
   };
 
   return (
@@ -196,12 +207,23 @@ export default function Header() {
                 <div
                   key={item.label}
                   className="relative py-2"
-                  onMouseEnter={() => setOpenMenu(item.label)}
-                  onMouseLeave={() => setOpenMenu((cur) => (cur === item.label ? null : cur))}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === 'mouse') setHoveredMenu(item.label);
+                  }}
+                  onPointerLeave={() => {
+                    setHoveredMenu((current) => (current === item.label ? null : current));
+                  }}
                   onBlur={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                      setOpenMenu((cur) => (cur === item.label ? null : cur));
+                      setDisclosedMenu((current) => (current === item.label ? null : current));
+                      setHoveredMenu((current) => (current === item.label ? null : current));
                     }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || !isOpen) return;
+                    event.preventDefault();
+                    closeDesktopMenu();
+                    disclosureRefs.current[item.label]?.focus();
                   }}
                 >
                   <div className="flex items-center gap-1">
@@ -220,14 +242,10 @@ export default function Header() {
                       }}
                       aria-expanded={isOpen}
                       aria-controls={menuId}
-                      aria-haspopup="true"
                       aria-label={`${isOpen ? 'Hide' : 'Show'} ${item.label} menu`}
-                      onClick={() => setOpenMenu(isOpen ? null : item.label)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape' && isOpen) {
-                          event.preventDefault();
-                          setOpenMenu(null);
-                        }
+                      onClick={() => {
+                        if (isOpen) closeDesktopMenu();
+                        else setDisclosedMenu(item.label);
                       }}
                       className="inline-flex h-6 w-5 items-center justify-center text-ivory-100/80 transition-colors hover:text-champagne-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-champagne-400"
                     >
@@ -242,26 +260,16 @@ export default function Header() {
 
                   <div
                     id={menuId}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setOpenMenu(null);
-                        disclosureRefs.current[item.label]?.focus();
-                      }
-                    }}
-                    className={`absolute left-1/2 top-full -translate-x-1/2 pt-3 transition-all duration-300 ${
-                      isOpen
-                        ? 'visible opacity-100'
-                        : 'invisible opacity-0 group-hover:visible group-hover:opacity-100'
-                    }`}
+                    onFocus={() => setDisclosedMenu(item.label)}
+                    hidden={!isOpen}
+                    className="absolute left-1/2 top-full -translate-x-1/2 pt-3"
                   >
                     <div className="w-72 border border-champagne-500/30 bg-charcoal-950/95 py-2.5 shadow-2xl backdrop-blur-md">
                       {item.children.map((c) => (
                         <NavLink
                           key={c.to}
                           to={c.to}
-                          onClick={() => setOpenMenu(null)}
+                          onClick={closeDesktopMenu}
                           className={({ isActive }) =>
                             `block px-5 py-2.5 font-body text-xs tracking-[0.12em] transition-colors duration-200 ${
                               isActive
