@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { ArrowRight, ChevronDown, Phone, Sparkles, Check, Info } from 'lucide-react';
@@ -23,7 +23,9 @@ export default function HomePage() {
   const reelWrapRef = useRef<HTMLElement>(null);
   const reelTrackRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // ScrollTrigger wraps the pinned section. Revert it before React removes the
+  // homepage DOM during client-side navigation.
+  useLayoutEffect(() => {
     if (prefersReducedMotion()) return;
     const wrap = reelWrapRef.current;
     const track = reelTrackRef.current;
