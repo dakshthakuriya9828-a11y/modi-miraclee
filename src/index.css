@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-ivory-100 text-charcoal-900 font-body antialiased;
+    line-height: 1.55;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display;
+    line-height: 1.16;
+  }
+
+  ::selection {
+    @apply bg-champagne-500/30 text-charcoal-950;
+  }
+}
+
+@layer components {
+  .container-luxe {
+    @apply mx-auto w-full max-w-7xl px-5 sm:px-6 md:px-10 lg:px-16;
+  }
+
+  .eyebrow {
+    @apply font-body text-[11px] md:text-xs uppercase tracking-widest2 text-champagne-600 font-medium;
+  }
+
+  .btn-luxe {
+    @apply inline-flex items-center justify-center gap-3 border border-champagne-500 px-7 py-3.5 font-body text-[11px] uppercase tracking-widest2 text-champagne-400 transition-all duration-500 ease-luxe hover:bg-champagne-500 hover:text-charcoal-950;
+  }
+
+  .btn-luxe-dark {
+    @apply inline-flex items-center justify-center gap-3 border border-champagne-600 px-7 py-3.5 font-body text-[11px] uppercase tracking-widest2 text-champagne-700 transition-all duration-500 ease-luxe hover:bg-champagne-600 hover:text-ivory-50;
+  }
+
+  .btn-solid {
+    @apply inline-flex items-center justify-center gap-3 bg-charcoal-900 px-7 py-3.5 font-body text-[11px] uppercase tracking-widest2 text-ivory-100 transition-all duration-500 ease-luxe hover:bg-champagne-600 hover:text-charcoal-950;
+  }
+
+  .field {
+    @apply w-full border border-charcoal-900/20 bg-ivory-50/70 px-4 py-3 font-body text-sm text-charcoal-900 placeholder:text-charcoal-900/40 outline-none transition-colors duration-300 focus:border-champagne-600 focus:bg-ivory-50;
+  }
+
+  .field-label {
+    @apply mb-2 block font-body text-[11px] uppercase tracking-widest2 text-charcoal-700;
+  }
+
+  .divider-gold {
+    @apply h-px w-14 bg-gradient-to-r from-champagne-500 to-champagne-300;
+  }
+
+  .card-editorial {
+    @apply border border-charcoal-900/10 bg-ivory-50 transition-all duration-500 ease-luxe hover:border-champagne-600/50 hover:shadow-[0_20px_50px_rgba(28,26,23,0.08)];
+  }
+}
+
+/* Perspective helpers for 3D invitation & cards */
+.perspective-1800 {
+  perspective: 1800px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+/* Thin elegant scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #121110;
+}
+::-webkit-scrollbar-thumb {
+  background: #b08d57;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
