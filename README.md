@@ -28,21 +28,7 @@ npm run lint       # eslint .
 `/gallery`, `/enquiry` and `/venues/banquet-hall` return the app shell instead
 of `NOT_FOUND`.
 
-## Environment variables (optional)
+## Enquiries
 
-Set these in Vercel → Project → Settings → Environment Variables for both
-**Production** and **Preview**. Copy `.env.example` for local development.
-
-| Variable                 | Value                                                    |
-| ------------------------ | -------------------------------------------------------- |
-| `VITE_SUPABASE_URL`      | `https://your-project-ref.supabase.co`                   |
-| `VITE_SUPABASE_ANON_KEY` | Supabase publishable key (`sb_publishable_…`) or legacy anon key |
-
-Vite inlines `VITE_*` variables at build time, so changing them requires a new
-deployment.
-
-The variables are optional: without them (or with an invalid URL/key) the site
-still renders, and the enquiry form skips the database insert while keeping the
-pre-filled WhatsApp and email fallbacks. The insert targets the `enquiries`
-table with the columns `name`, `email`, `phone`, `event_type`, `event_date`,
-`guests`, `message`.
+The form prepares a message in the browser. Visitors send the message through
+WhatsApp or email. The form needs no database or environment variables.

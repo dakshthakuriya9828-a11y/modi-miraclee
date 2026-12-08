@@ -10,7 +10,6 @@ import {
   Check,
 } from 'lucide-react';
 import { site } from '@/config/site';
-import { getSupabaseClient, type EnquiryInsert } from '@/lib/supabase';
 
 export type EnquiryFormData = {
   fullName: string;
@@ -74,9 +73,7 @@ export default function EnquiryForm({
   });
 
   const [errors, setErrors] = useState<Errors>({});
-  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [dbSaved, setDbSaved] = useState<'saved' | 'skipped' | 'failed'>('skipped');
   const [whatsappOpened, setWhatsappOpened] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -117,52 +114,9 @@ export default function EnquiryForm({
     formattedMessage.replace(/\*/g, ''),
   )}`;
 
-  const saveEnquiry = async (): Promise<'saved' | 'skipped' | 'failed'> => {
-    const { client, error } = getSupabaseClient();
-
-    // A missing or invalid configuration is expected on preview deployments and
-    // is not a user-facing failure — the visitor still gets WhatsApp and email.
-    if (!client) {
-      if (import.meta.env.DEV) {
-        console.warn(`[enquiry] Supabase unavailable (${error}); skipping database save.`);
-      }
-      return 'skipped';
-    }
-
-    const payload: EnquiryInsert = {
-      name: form.fullName.trim(),
-      email: form.email.trim(),
-      phone: form.phone.trim(),
-      event_type: form.eventType,
-      event_date: form.eventDate.trim() || null,
-      guests: form.expectedGuests.trim() || null,
-      message: [
-        `Preferred Venue: ${form.preferredVenue}`,
-        `Days: ${form.eventDays}`,
-        `Budget: ${form.budget}`,
-        form.message.trim() ? `Notes: ${form.message.trim()}` : '',
-      ]
-        .filter(Boolean)
-        .join(' | '),
-    };
-
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 10_000);
-    try {
-      const { error: insertError } = await client.from('enquiries').insert(payload).abortSignal(controller.signal);
-      return insertError ? 'failed' : 'saved';
-    } catch {
-      return 'failed';
-    } finally {
-      window.clearTimeout(timeout);
-    }
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (submitting || !validate()) return;
-    setSubmitting(true);
-    setSubmitted(true);
+    if (!validate()) return;
 
     // Open WhatsApp synchronously, while still inside the user gesture, so the
     // browser does not treat it as a blocked popup. The return value is the only
@@ -179,10 +133,7 @@ export default function EnquiryForm({
       opened = false;
     }
     setWhatsappOpened(opened);
-
-    const savedState = await saveEnquiry();
-    setDbSaved(savedState);
-    setSubmitting(false);
+    setSubmitted(true);
   };
 
   const copySummary = async () => {
@@ -205,17 +156,10 @@ export default function EnquiryForm({
             <h3 className="mt-1 font-display text-3xl font-light text-charcoal-900">
               Thank you, {form.fullName.split(' ')[0]}
             </h3>
-            <p role="status" className="mt-3 font-body text-sm font-light leading-relaxed text-charcoal-700">
-              {submitting
-                ? 'Saving your enquiry. You can also send the prepared details below.'
-                : dbSaved === 'saved'
-                  ? 'Your enquiry has been saved to our reservation records.'
-                  : 'We couldn’t confirm a save to our records. Please send the prepared details below.'}
-            </p>
-            <p className="mt-2 font-body text-sm font-light leading-relaxed text-charcoal-700">
+            <p className="mt-3 font-body text-sm font-light leading-relaxed text-charcoal-700">
               {whatsappOpened
-                ? 'A WhatsApp window was opened with your enquiry pre-filled — press Send there to reach our team directly, or use Email instead.'
-                : 'Use “Open WhatsApp Message” below or send the enquiry by email.'}
+                ? 'Press Send in WhatsApp to share your enquiry with our team. You can also send it by email.'
+                : 'Open WhatsApp or email below, then send your prepared enquiry to our team.'}
             </p>
           </div>
         </div>
@@ -262,9 +206,8 @@ export default function EnquiryForm({
           </a>
           <button
             type="button"
-            disabled={submitting}
             onClick={() => setSubmitted(false)}
-            className="font-body text-[11px] uppercase tracking-widest2 text-champagne-700 underline-offset-4 hover:underline disabled:opacity-60"
+            className="font-body text-[11px] uppercase tracking-widest2 text-champagne-700 underline-offset-4 hover:underline"
           >
             Edit Enquiry Details
           </button>
@@ -420,10 +363,9 @@ export default function EnquiryForm({
 
       <button
         type="submit"
-        disabled={submitting}
-        className="btn-solid mt-7 w-full justify-center py-4 disabled:cursor-not-allowed disabled:opacity-60"
+        className="btn-solid mt-7 w-full justify-center py-4"
       >
-        {submitting ? 'Preparing Enquiry...' : 'Submit Enquiry'} <Send className="h-4 w-4" />
+        Submit Enquiry <Send className="h-4 w-4" />
       </button>
 
       <div className="mt-4 flex flex-col items-center justify-between gap-2 text-center text-[11px] text-charcoal-700/75 sm:flex-row sm:text-left">
