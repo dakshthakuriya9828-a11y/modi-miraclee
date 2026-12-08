@@ -35,23 +35,53 @@ function ScrollToTopOnNavigate() {
   return null;
 }
 
+const INTRO_STORAGE_KEY = 'mmr-intro-seen';
+
+/** Session storage is optional: blocked storage must never blank the page. */
+function hasSeenIntro(): boolean {
+  try {
+    return window.sessionStorage.getItem(INTRO_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberIntroSeen(seen: boolean) {
+  try {
+    if (seen) window.sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
+    else window.sessionStorage.removeItem(INTRO_STORAGE_KEY);
+  } catch {
+    // Ignored on purpose — the intro still dismisses for this page view.
+  }
+}
+
 export default function App() {
-  const [showIntro, setShowIntro] = useState(
-    () => sessionStorage.getItem('mmr-intro-seen') !== '1',
+  const location = useLocation();
+
+  // Automatic playback is limited to the homepage so deep links such as
+  // /gallery and /enquiry render their content immediately. The footer replay
+  // still works from any route.
+  const [introOpen, setIntroOpen] = useState(
+    () => window.location.pathname === '/' && !hasSeenIntro(),
   );
 
+  useEffect(() => {
+    if (location.pathname !== '/') setIntroOpen(false);
+  }, [location.pathname]);
+
   const handleIntroDone = useCallback(() => {
-    setShowIntro(false);
+    rememberIntroSeen(true);
+    setIntroOpen(false);
   }, []);
 
   const replayIntro = useCallback(() => {
-    sessionStorage.removeItem('mmr-intro-seen');
-    setShowIntro(true);
+    rememberIntroSeen(false);
+    setIntroOpen(true);
   }, []);
 
   return (
     <>
-      <Intro open={showIntro} onDone={handleIntroDone} />
+      <Intro open={introOpen} onDone={handleIntroDone} />
       <ScrollToTopOnNavigate />
       <Header />
       <Routes>

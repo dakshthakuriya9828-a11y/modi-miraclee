@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, X, Phone, Mail, ChevronDown } from 'lucide-react';
 import { site } from '@/config/site';
@@ -56,16 +56,27 @@ const nav: NavItem[] = [
   { label: 'Contact', to: '/contact' },
 ];
 
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+const menuIdFor = (label: string) => `nav-menu-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
 export default function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const brandRef = useRef<HTMLAnchorElement>(null);
+  const disclosureRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const location = useLocation();
 
+  // Any navigation closes both navigations. A link to the current route does not
+  // change pathname, so links also close the drawer explicitly on click.
   useEffect(() => {
     setOpen(false);
     setExpanded(null);
+    setOpenMenu(null);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -80,17 +91,61 @@ export default function Header() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [location.pathname]);
 
+  // Crossing the desktop breakpoint while the drawer is open must close it,
+  // otherwise a full-screen overlay survives a resize/orientation change.
   useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : '';
-    return () => {
-      document.body.style.overflow = '';
+    const mq = window.matchMedia(DESKTOP_QUERY);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setOpen(false);
+        setExpanded(null);
+      }
     };
+    if (mq.matches) setOpen(false);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Lock scrolling only while the drawer is actually open, and restore whatever
+  // the page had before instead of assuming the default.
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  // `visibility: hidden` alone still allows keyboard focus, so the closed drawer
+  // is made inert as well.
+  useEffect(() => {
+    const drawer = drawerRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (!drawer) return;
+    if ('inert' in drawer) drawer.inert = !open;
+  }, [open]);
+
+  // Focus can be left inside the drawer when it closes without navigating
+  // (current-route link, breakpoint resize). Move it somewhere visible instead
+  // of leaving it on a hidden control.
+  useEffect(() => {
+    if (open) return;
+    const drawer = drawerRef.current;
+    const active = document.activeElement;
+    if (drawer && active instanceof HTMLElement && drawer.contains(active)) {
+      brandRef.current?.focus();
+    }
   }, [open]);
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     `whitespace-nowrap font-body text-[11px] uppercase tracking-[0.22em] transition-colors duration-300 ${
       isActive ? 'text-champagne-400' : 'text-ivory-100/90 hover:text-champagne-400'
     }`;
+
+  const closeDrawer = () => {
+    setOpen(false);
+    setExpanded(null);
+  };
 
   return (
     <>
@@ -109,7 +164,12 @@ export default function Header() {
         />
 
         <div className="container-luxe flex h-20 items-center justify-between gap-4">
-          <Link to="/" className="group flex shrink-0 flex-col whitespace-nowrap" aria-label={site.name}>
+          <Link
+            to="/"
+            ref={brandRef}
+            className="group flex shrink-0 flex-col whitespace-nowrap"
+            aria-label={site.name}
+          >
             <span className="font-crest text-lg tracking-[0.14em] text-ivory-100 transition-colors duration-300 group-hover:text-champagne-400 sm:text-xl">
               Modi Miracle
             </span>
@@ -119,26 +179,89 @@ export default function Header() {
           </Link>
 
           <nav className="hidden items-center gap-5 lg:flex xl:gap-6" aria-label="Primary navigation">
-            {nav.map((item) =>
-              item.children ? (
-                <div key={item.label} className="group relative py-2">
-                  <Link
-                    to={item.to}
-                    className={`inline-flex items-center gap-1 whitespace-nowrap font-body text-[11px] uppercase tracking-[0.22em] transition-colors duration-300 ${
-                      item.children.some((c) => c.to === location.pathname)
-                        ? 'text-champagne-400'
-                        : 'text-ivory-100/90 hover:text-champagne-400'
+            {nav.map((item) => {
+              if (!item.children) {
+                return (
+                  <NavLink key={item.to} to={item.to} className={linkCls}>
+                    {item.label}
+                  </NavLink>
+                );
+              }
+
+              const menuId = menuIdFor(item.label);
+              const isOpen = openMenu === item.label;
+              const groupActive = item.children.some((c) => c.to === location.pathname);
+
+              return (
+                <div
+                  key={item.label}
+                  className="relative py-2"
+                  onMouseEnter={() => setOpenMenu(item.label)}
+                  onMouseLeave={() => setOpenMenu((cur) => (cur === item.label ? null : cur))}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                      setOpenMenu((cur) => (cur === item.label ? null : cur));
+                    }
+                  }}
+                >
+                  <div className="flex items-center gap-1">
+                    <Link
+                      to={item.to}
+                      className={`inline-flex items-center whitespace-nowrap font-body text-[11px] uppercase tracking-[0.22em] transition-colors duration-300 ${
+                        groupActive ? 'text-champagne-400' : 'text-ivory-100/90 hover:text-champagne-400'
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                    <button
+                      type="button"
+                      ref={(el) => {
+                        disclosureRefs.current[item.label] = el;
+                      }}
+                      aria-expanded={isOpen}
+                      aria-controls={menuId}
+                      aria-haspopup="true"
+                      aria-label={`${isOpen ? 'Hide' : 'Show'} ${item.label} menu`}
+                      onClick={() => setOpenMenu(isOpen ? null : item.label)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape' && isOpen) {
+                          event.preventDefault();
+                          setOpenMenu(null);
+                        }
+                      }}
+                      className="inline-flex h-6 w-5 items-center justify-center text-ivory-100/80 transition-colors hover:text-champagne-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-champagne-400"
+                    >
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`h-3 w-3 opacity-70 transition-transform duration-300 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div
+                    id={menuId}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setOpenMenu(null);
+                        disclosureRefs.current[item.label]?.focus();
+                      }
+                    }}
+                    className={`absolute left-1/2 top-full -translate-x-1/2 pt-3 transition-all duration-300 ${
+                      isOpen
+                        ? 'visible opacity-100'
+                        : 'invisible opacity-0 group-hover:visible group-hover:opacity-100'
                     }`}
                   >
-                    {item.label}
-                    <ChevronDown className="h-3 w-3 opacity-70 transition-transform duration-300 group-hover:rotate-180" />
-                  </Link>
-                  <div className="invisible absolute left-1/2 top-full -translate-x-1/2 pt-3 opacity-0 transition-all duration-300 group-hover:visible group-hover:opacity-100">
                     <div className="w-72 border border-champagne-500/30 bg-charcoal-950/95 py-2.5 shadow-2xl backdrop-blur-md">
                       {item.children.map((c) => (
                         <NavLink
                           key={c.to}
                           to={c.to}
+                          onClick={() => setOpenMenu(null)}
                           className={({ isActive }) =>
                             `block px-5 py-2.5 font-body text-xs tracking-[0.12em] transition-colors duration-200 ${
                               isActive
@@ -153,12 +276,8 @@ export default function Header() {
                     </div>
                   </div>
                 </div>
-              ) : (
-                <NavLink key={item.to} to={item.to} className={linkCls}>
-                  {item.label}
-                </NavLink>
-              ),
-            )}
+              );
+            })}
           </nav>
 
           <div className="hidden shrink-0 items-center gap-3.5 text-ivory-100 lg:flex">
@@ -193,6 +312,7 @@ export default function Header() {
             className="inline-flex h-10 w-10 items-center justify-center border border-champagne-500/30 text-ivory-100 lg:hidden"
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
+            aria-controls="mobile-navigation-drawer"
           >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -201,6 +321,8 @@ export default function Header() {
 
       {/* Mobile drawer */}
       <div
+        id="mobile-navigation-drawer"
+        ref={drawerRef}
         className={`fixed inset-0 z-40 bg-charcoal-950 transition-all duration-500 ease-luxe lg:hidden ${
           open ? 'visible opacity-100' : 'invisible opacity-0 pointer-events-none'
         }`}
@@ -214,16 +336,22 @@ export default function Header() {
                     type="button"
                     onClick={() => setExpanded(expanded === item.label ? null : item.label)}
                     className="flex w-full items-center justify-between py-4 font-display text-2xl text-ivory-100"
+                    aria-expanded={expanded === item.label}
+                    aria-controls={`mobile-group-${item.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
                   >
                     {item.label}
                     <span className="text-champagne-400">{expanded === item.label ? '–' : '+'}</span>
                   </button>
                   {expanded === item.label && (
-                    <div className="space-y-1 pb-4 pl-4">
+                    <div
+                      id={`mobile-group-${item.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                      className="space-y-1 pb-4 pl-4"
+                    >
                       {item.children.map((c) => (
                         <Link
                           key={c.to}
                           to={c.to}
+                          onClick={closeDrawer}
                           className="block py-2 font-body text-xs uppercase tracking-widest2 text-ivory-100/75 hover:text-champagne-400"
                         >
                           {c.label}
@@ -236,6 +364,7 @@ export default function Header() {
                 <Link
                   key={item.to}
                   to={item.to}
+                  onClick={closeDrawer}
                   className="border-b border-ivory-100/10 py-4 font-display text-2xl text-ivory-100"
                 >
                   {item.label}
@@ -251,7 +380,7 @@ export default function Header() {
             >
               <Phone className="h-4 w-4 text-champagne-400" /> Call {site.phone}
             </a>
-            <Link to="/enquiry" className="btn-luxe w-full">
+            <Link to="/enquiry" onClick={closeDrawer} className="btn-luxe w-full">
               Enquire & Book Now
             </Link>
           </div>

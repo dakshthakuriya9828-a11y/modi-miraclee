@@ -21,9 +21,16 @@ export default function Intro({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
+  const previousOverflowRef = useRef('');
 
   const finish = useCallback(() => {
-    sessionStorage.setItem('mmr-intro-seen', '1');
+    // Session storage is optional: a blocked/denied store must not stop the
+    // intro from dismissing or the site from rendering.
+    try {
+      sessionStorage.setItem('mmr-intro-seen', '1');
+    } catch {
+      // Ignored on purpose.
+    }
     onDone();
   }, [onDone]);
 
@@ -37,13 +44,13 @@ export default function Intro({
     const root = rootRef.current;
     if (!root) return;
 
-    const prevOverflow = document.body.style.overflow;
+    previousOverflowRef.current = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
         onComplete: () => {
-          document.body.style.overflow = prevOverflow;
+          document.body.style.overflow = previousOverflowRef.current;
           finish();
         },
       });
@@ -129,7 +136,7 @@ export default function Intro({
     }, root);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = previousOverflowRef.current;
       ctx.revert();
     };
   }, [open, finish]);
@@ -146,7 +153,7 @@ export default function Intro({
       duration: 0.35,
       ease: 'power2.out',
       onComplete: () => {
-        document.body.style.overflow = '';
+        document.body.style.overflow = previousOverflowRef.current;
         finish();
       },
     });

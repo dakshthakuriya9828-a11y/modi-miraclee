@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, ChevronLeft, ChevronRight, Expand } from 'lucide-react';
 import PageShell from '@/components/PageShell';
 import PlaceholderImage from '@/components/PlaceholderImage';
@@ -18,8 +18,12 @@ const filters: ('All' | ImageCategory)[] = [
 export default function GalleryPage() {
   const [filter, setFilter] = useState<'All' | ImageCategory>('All');
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   const visible = allPhotos.filter((p) => filter === 'All' || p.category === filter);
+  const isOpen = lightbox !== null && visible[lightbox] !== undefined;
 
   const close = useCallback(() => setLightbox(null), []);
   const step = useCallback(
@@ -31,20 +35,73 @@ export default function GalleryPage() {
     [visible.length],
   );
 
+  // Focus management: move focus into the dialog on open, keep Tab / Shift+Tab
+  // inside it, and return focus to the thumbnail that opened it on close.
   useEffect(() => {
-    if (lightbox === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-      if (e.key === 'ArrowRight') step(1);
-      if (e.key === 'ArrowLeft') step(-1);
-    };
+    if (!isOpen) return;
+
+    openerRef.current = openerRef.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', onKey);
+
+    const focusable = (): HTMLElement[] => {
+      const dialog = dialogRef.current;
+      if (!dialog) return [];
+      const nodes = dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      );
+      return Array.from(nodes).filter((el) => el.offsetParent !== null || el === document.activeElement);
     };
-  }, [lightbox, close, step]);
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        step(1);
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        step(-1);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const items = focusable();
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      const inside = dialogRef.current?.contains(active) ?? false;
+
+      if (event.shiftKey) {
+        if (!inside || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!inside || active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    closeButtonRef.current?.focus();
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [isOpen, close, step]);
 
   return (
     <PageShell
@@ -97,7 +154,10 @@ export default function GalleryPage() {
               <div key={p.id} className="break-inside-avoid">
                 <button
                   type="button"
-                  onClick={() => setLightbox(i)}
+                  onClick={(event) => {
+                    openerRef.current = event.currentTarget;
+                    setLightbox(i);
+                  }}
                   className="group relative block w-full overflow-hidden border border-charcoal-900/10 bg-charcoal-950 text-left"
                   aria-label={`Inspect photograph: ${p.label}`}
                 >
@@ -131,9 +191,11 @@ export default function GalleryPage() {
       </section>
 
       {/* Lightbox */}
-      {lightbox !== null && visible[lightbox] && (
+      {isOpen && lightbox !== null && visible[lightbox] && (
         <div
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-charcoal-950/95 p-4 backdrop-blur-md"
+          ref={dialogRef}
+          tabIndex={-1}
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-charcoal-950/95 p-4 backdrop-blur-md focus:outline-none"
           onClick={close}
           role="dialog"
           aria-modal="true"
@@ -141,6 +203,7 @@ export default function GalleryPage() {
         >
           <button
             type="button"
+            ref={closeButtonRef}
             onClick={close}
             className="absolute right-5 top-5 z-20 flex h-11 w-11 items-center justify-center border border-ivory-100/25 bg-charcoal-950/70 text-ivory-100 transition-colors hover:border-champagne-400 hover:text-champagne-400"
             aria-label="Close lightbox"

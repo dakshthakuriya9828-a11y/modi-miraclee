@@ -10,7 +10,7 @@ import {
   Check,
 } from 'lucide-react';
 import { site } from '@/config/site';
-import { supabase } from '@/lib/supabase';
+import { getSupabaseClient, type EnquiryInsert } from '@/lib/supabase';
 
 export type EnquiryFormData = {
   fullName: string;
@@ -77,6 +77,7 @@ export default function EnquiryForm({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [dbSaved, setDbSaved] = useState<'saved' | 'skipped' | 'failed'>('skipped');
+  const [whatsappOpened, setWhatsappOpened] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const setField = (k: keyof EnquiryFormData) => (e: { target: { value: string } }) =>
@@ -116,43 +117,68 @@ export default function EnquiryForm({
     formattedMessage.replace(/\*/g, ''),
   )}`;
 
+  const saveEnquiry = async (): Promise<'saved' | 'skipped' | 'failed'> => {
+    const { client, error } = getSupabaseClient();
+
+    // A missing or invalid configuration is expected on preview deployments and
+    // is not a user-facing failure — the visitor still gets WhatsApp and email.
+    if (!client) {
+      if (import.meta.env.DEV) {
+        console.warn(`[enquiry] Supabase unavailable (${error}); skipping database save.`);
+      }
+      return 'skipped';
+    }
+
+    const payload: EnquiryInsert = {
+      name: form.fullName.trim(),
+      email: form.email.trim(),
+      phone: form.phone.trim(),
+      event_type: form.eventType,
+      event_date: form.eventDate.trim() || null,
+      guests: form.expectedGuests.trim() || null,
+      message: [
+        `Preferred Venue: ${form.preferredVenue}`,
+        `Days: ${form.eventDays}`,
+        `Budget: ${form.budget}`,
+        form.message.trim() ? `Notes: ${form.message.trim()}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | '),
+    };
+
+    try {
+      const { error: insertError } = await client.from('enquiries').insert(payload);
+      return insertError ? 'failed' : 'saved';
+    } catch {
+      return 'failed';
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
     setSubmitting(true);
 
-    let savedState: 'saved' | 'skipped' | 'failed' = 'skipped';
+    // Open WhatsApp synchronously, while still inside the user gesture, so the
+    // browser does not treat it as a blocked popup. The return value is the only
+    // reliable signal that a window actually opened, so the confirmation copy
+    // only claims WhatsApp launched when this succeeds.
+    let opened = false;
     try {
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-      if (supabaseUrl) {
-        const { error } = await supabase.from('enquiries').insert({
-          name: form.fullName.trim(),
-          email: form.email.trim(),
-          phone: form.phone.trim(),
-          event_type: form.eventType,
-          event_date: form.eventDate.trim() || null,
-          guests: form.expectedGuests.trim() || null,
-          message: [
-            `Preferred Venue: ${form.preferredVenue}`,
-            `Days: ${form.eventDays}`,
-            `Budget: ${form.budget}`,
-            form.message.trim() ? `Notes: ${form.message.trim()}` : '',
-          ]
-            .filter(Boolean)
-            .join(' | '),
-        });
-        savedState = error ? 'failed' : 'saved';
+      const win = window.open(whatsappHref, '_blank');
+      if (win) {
+        win.opener = null;
+        opened = true;
       }
     } catch {
-      savedState = 'failed';
+      opened = false;
     }
+    setWhatsappOpened(opened);
 
+    const savedState = await saveEnquiry();
     setDbSaved(savedState);
     setSubmitting(false);
     setSubmitted(true);
-
-    // Open WhatsApp conversation with prefilled enquiry details
-    window.open(whatsappHref, '_blank', 'noopener,noreferrer');
   };
 
   const copySummary = async () => {
@@ -177,8 +203,15 @@ export default function EnquiryForm({
             </h3>
             <p className="mt-3 font-body text-sm font-light leading-relaxed text-charcoal-700">
               {dbSaved === 'saved'
-                ? 'Your enquiry details have been logged and your pre-filled WhatsApp message window has been launched. Please press Send inside WhatsApp (or use the Email option below) to complete direct delivery to our resort team.'
-                : 'Your formatted enquiry is ready and WhatsApp has been opened with all your details pre-filled. Please press Send inside WhatsApp — or choose Email below — so our team receives your message directly.'}
+                ? 'Your enquiry has been saved to our reservation records.'
+                : dbSaved === 'failed'
+                  ? 'We could not save your enquiry to our records, so please send the prepared details below.'
+                  : 'The online enquiry database is not configured for this deployment, so please send the prepared details below.'}
+            </p>
+            <p className="mt-2 font-body text-sm font-light leading-relaxed text-charcoal-700">
+              {whatsappOpened
+                ? 'A WhatsApp window was opened with your enquiry pre-filled — press Send there to reach our team directly, or use Email instead.'
+                : 'Your browser blocked the automatic WhatsApp window. Use “Open WhatsApp Message” below, or send the enquiry by email.'}
             </p>
           </div>
         </div>

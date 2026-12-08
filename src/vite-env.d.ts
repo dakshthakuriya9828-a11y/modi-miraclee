@@ -1,5 +1,16 @@
 /// <reference types="vite/client" />
 
+interface ImportMetaEnv {
+  /** Optional: when absent the enquiry form falls back to WhatsApp / email. */
+  readonly VITE_SUPABASE_URL?: string;
+  /** Supabase publishable key (sb_publishable_…) or legacy anon key. */
+  readonly VITE_SUPABASE_ANON_KEY?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
+
 declare module 'lucide-react' {
   import type { ForwardRefExoticComponent, RefAttributes, SVGProps } from 'react';
 
